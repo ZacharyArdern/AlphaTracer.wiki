@@ -19,12 +19,50 @@ The Rust crate is named `recoded_sketch` because the core idea is sketching over
 
 Rather than working with all 20 amino acids, sequences are first recoded into a smaller alphabet. This makes distant homologues more likely to share k-mers, improving sensitivity. Four schemes are supported:
 
-| Scheme | Groups | Reference |
-|---|---|---|
-| `murphy2000_4` | 4 | Murphy et al. 2000 |
-| `murphy2000_5` | 5 | Murphy et al. 2000 (default) |
-| `murphy2000_8` | 8 | Murphy et al. 2000 |
-| `dayhoff1978_6` | 6 | Dayhoff et al. 1978 |
+#### `murphy2000_4` — 4 groups
+
+| Group | Amino acids |
+|---|---|
+| 0 | L V I M C |
+| 1 | A G S T P |
+| 2 | F Y W |
+| 3 | E D N Q K R H |
+
+#### `murphy2000_5` — 5 groups (default)
+
+| Group | Amino acids |
+|---|---|
+| 0 | L V I M C |
+| 1 | A G S T P |
+| 2 | F Y W |
+| 3 | E D N Q |
+| 4 | K R H |
+
+#### `murphy2000_8` — 8 groups
+
+| Group | Amino acids |
+|---|---|
+| 0 | L V I M C |
+| 1 | G A |
+| 2 | T S |
+| 3 | P |
+| 4 | F Y W |
+| 5 | E D N Q |
+| 6 | K R |
+| 7 | H |
+
+#### `dayhoff1978_6` — 6 groups
+
+| Group | Amino acids |
+|---|---|
+| 0 | I L M V |
+| 1 | A G P S T |
+| 2 | F W Y |
+| 3 | D E N Q |
+| 4 | H K R |
+| 5 | C |
+
+*Reference: Murphy et al. (2000) Protein Eng. 13(3):149–152; Dayhoff et al. (1978) Atlas of Protein Sequence and Structure.*
 
 ### Min-hash sketching
 
