@@ -31,9 +31,15 @@ pip install aiohttp numpy requests brotli msgpack-python zstd polars
 pip install lance  # first run only
 ```
 
-**AlphaTracer** must be installed:
+**AlphaTracer** — one of:
 ```bash
+# Option 1: install the package
 pip install -e /path/to/AlphaTracer
+
+# Option 2: copy the three scripts to your working directory
+cp alphatracer/scripts/simple_fetch.py .
+cp alphatracer/utils/afdb_fetch.py .
+cp alphatracer/utils/esm_atlas_fetch.py .
 ```
 
 **DIAMOND** must be on `PATH` (search mode only):
