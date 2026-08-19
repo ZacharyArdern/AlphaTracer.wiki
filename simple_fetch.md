@@ -159,7 +159,7 @@ After the first run, both caches are reused — no `lance` dependency required.
 | `-o BASE` | — | Output base name for DIAMOND hits (e.g. `hits` → `hits_1.tsv`, `hits_2.tsv`) |
 | `--id` | 50.0 | DIAMOND minimum identity % |
 | `--qcov` | 80.0 | DIAMOND minimum query coverage % |
-| `--threads` | all CPUs | Threads for DIAMOND |
+| `--threads` | all CPUs | CPU threads for DIAMOND (search mode only) |
 | `--afdb_hits FILE` | — | Pre-computed hits file against AFDB (fetch-only mode) |
 | `--esm_hits FILE` | — | Pre-computed hits file against ESM Atlas (fetch-only mode) |
 | `--fmt FIELD ...` | 12-column fmt 6 | Column names for hits files (`qseqid sseqid pident length mismatch gapopen qstart qend sstart send evalue bitscore`) |
