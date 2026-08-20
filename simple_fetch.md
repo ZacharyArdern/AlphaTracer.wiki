@@ -22,7 +22,7 @@ simple_fetch.py -q input.fa -d ./AT_Data/
 | `brotli` | Decompress ESM structure blobs |
 | `msgpack` | Decode ESM blob format |
 | `zstd` | Decompress ESM Lance column data |
-| `polars` | ESM hash lookup (only if fragment coords missing from sseqid) |
+| `polars` | ESM hash lookup via local parquet index |
 | `lance` | *(First run only)* Generate `frag_paths.json` — can be uninstalled after |
 
 Install:
@@ -56,24 +56,37 @@ conda install -c bioconda diamond
 
 ```
 AT_Data/
-├── afdb_v6_reps.dmnd              AFDB DIAMOND database
-├── esm_atlas.dmnd                 ESM Atlas DIAMOND database
-└── esm_atlas_fragment_cache/      ESM offset cache (auto-populated)
-    ├── frag_paths.json            Fragment → S3 file map (auto-generated on first run)
-    └── *.npz                      Per-fragment byte-offset caches (built on demand)
+├── afdb_v6_reps.dmnd                    AFDB DIAMOND database          [required]
+├── esm_atlas.dmnd                       ESM Atlas DIAMOND database     [required]
+├── folds_1B_index/
+│   └── merged/
+│       └── prefix_*.parquet             ESM hash lookup index          [required]
+│                                        16 files, ~19 GB total
+└── esm_atlas_fragment_cache/            ESM offset cache
+    ├── frag_paths.json                  Auto-generated on first run
+    └── *.npz                            Built on demand per fragment
 ```
 
-**DIAMOND databases** must be built once from the sequence FASTA/parquet files:
+### Required files (must be provided)
+
+**DIAMOND databases** — built once from sequence FASTA files:
 ```bash
 diamond makedb --in afdb_v6_reps.fasta -d AT_Data/afdb_v6_reps
 diamond makedb --in esm_atlas_seqs.fasta -d AT_Data/esm_atlas
 ```
 
-**ESM offset cache** is populated automatically:
-- `frag_paths.json` — generated on first ESM fetch (~10s, requires `lance`)
-- `.npz` files — built on demand per fragment during first fetch of each fragment
+**ESM hash lookup index** (`folds_1B_index/merged/prefix_*.parquet`) — 16 parquet files (~19 GB total) mapping `protein_hash` → `(fragment_id, frag_row)`. Required because ESM DIAMOND databases encode sseqids without embedded fragment coordinates. Built once from the ESM Atlas Lance dataset on S3 (see `build_fragment_index.py`); transfer to remote systems as needed.
 
-You only need one `.dmnd` file if you are searching a single database.
+### Auto-built on first run
+
+| File | How | Requires |
+|------|-----|---------|
+| `esm_atlas_fragment_cache/frag_paths.json` | Scans ESM Lance dataset on S3 (~10s) | `pip install lance` |
+| `esm_atlas_fragment_cache/{id}.npz` | Downloaded per fragment on first access | internet |
+
+After the first run both caches are reused with no further dependencies.
+
+`AT_ESM_DIR` is set automatically to the `-d` directory — no environment variable configuration needed.
 
 ---
 
@@ -96,7 +109,7 @@ diamond blastp -q query.fasta -d <db> -o hits_<n>.tsv \
     --threads <threads>
 ```
 
-Up to two `.dmnd` files are searched (one AFDB, one ESM Atlas). Database type (AFDB vs ESM) is auto-detected from the sseqid format of the first hit.
+Up to two `.dmnd` files are searched (one AFDB, one ESM Atlas). Database type is auto-detected from the sseqid format of the first hit. If hits files already exist from a previous run, DIAMOND is skipped — use `--force` to rerun.
 
 ### Mode 2 — Fetch from existing hits files
 
@@ -104,27 +117,17 @@ Uses pre-computed DIAMOND hits files.
 
 ```bash
 simple_fetch.py -d AT_Data/ \
-    --afdb_hits hits_afdb.tsv \
-    --esm_hits hits_esm.tsv \
+    --afdb_hits hits_1.tsv \
+    --esm_hits hits_2.tsv \
     --fmt qseqid sseqid pident qcovhsp bitscore \
     --pident 30 --qcov 50 --targets 1 --outdir pdb_hits/
 ```
 
-The `--fmt` flag must match the column layout of your hits files. ESM hits files must have sseqids in `protein_hash|fragment_id|frag_row` format (see below).
-
 ---
 
-## ESM Atlas sseqid format
+## AFDB accession formats
 
-ESM Atlas DIAMOND databases use a compound sseqid:
-
-```
-protein_hash|fragment_id|frag_row
-```
-
-For example: `a3f2b91c...|142|8371`
-
-This encodes all the information needed to locate and fetch the structure blob directly — no parquet index lookup is required.
+Standard UniProt-based entries (`AF-A0A1Z4MZ40-F1`) are fetched from `alphafold.ebi.ac.uk` using model v6. Non-UniProt entries with zero-padded numeric IDs (`AF-0000000004497602`) use model v1 and are handled automatically.
 
 ---
 
@@ -138,21 +141,11 @@ Hits from all databases are pooled and ranked by **bitscore** (which accounts fo
 
 | Source | Filename pattern |
 |--------|-----------------|
-| AFDB | `AF-{UniProt_ID}-F1-model_v{n}.pdb` |
+| AFDB (UniProt) | `AF-{ID}-F1-model_v6.pdb` |
+| AFDB (numeric) | `AF-{ID}-model_v1.pdb` |
 | ESM Atlas | `esm_{protein_hash}.pdb` |
 
 All files are written to `--outdir` (default: `pdb_hits/`).
-
----
-
-## First-run behaviour
-
-On first use with an ESM Atlas database:
-
-1. `frag_paths.json` is generated automatically (~10s, requires `lance`). This maps Lance fragment IDs to S3 file paths and is saved to `AT_Data/esm_atlas_fragment_cache/frag_paths.json` for all future runs.
-2. For each unique fragment accessed, a `.npz` byte-offset cache is downloaded and saved. This is a one-time ~1–2s cost per fragment (there are thousands of fragments across the full ESM Atlas).
-
-After the first run, both caches are reused — no `lance` dependency required.
 
 ---
 
@@ -160,15 +153,16 @@ After the first run, both caches are reused — no `lance` dependency required.
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `-d DATA_DIR` | *(required)* | Data directory containing `.dmnd` files and `esm_atlas_fragment_cache/` |
+| `-d DATA_DIR` | *(required)* | Data directory containing `.dmnd` files, `folds_1B_index/`, and `esm_atlas_fragment_cache/` |
 | `-q FASTA` | — | Query FASTA — activates search mode |
 | `-o BASE` | — | Output base name for DIAMOND hits (e.g. `hits` → `hits_1.tsv`, `hits_2.tsv`) |
 | `--id` | 50.0 | DIAMOND minimum identity % |
 | `--qcov` | 80.0 | DIAMOND minimum query coverage % |
-| `--threads` | all CPUs | CPU threads for DIAMOND (search mode only) |
+| `--threads` | all CPUs | CPU threads for DIAMOND |
+| `--force` | off | Re-run DIAMOND even if hits files already exist |
 | `--afdb_hits FILE` | — | Pre-computed hits file against AFDB (fetch-only mode) |
 | `--esm_hits FILE` | — | Pre-computed hits file against ESM Atlas (fetch-only mode) |
-| `--fmt FIELD ...` | 12-column fmt 6 | Column names for hits files (`qseqid sseqid pident length mismatch gapopen qstart qend sstart send evalue bitscore`) |
+| `--fmt FIELD ...` | 12-column fmt 6 | Column names for hits files |
 | `--pident` | 0.0 | Post-filter: minimum percent identity (fetch-only mode) |
 | `--targets` | 1 | Best hits to keep per query, ranked by bitscore |
 | `--outdir` | `pdb_hits` | Output directory for PDB files |
