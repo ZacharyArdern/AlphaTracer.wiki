@@ -131,6 +131,28 @@ Standard UniProt-based entries (`AF-A0A1Z4MZ40-F1`) are fetched from `alphafold.
 
 ---
 
+## ESM Atlas header format and structure retrieval
+
+ESM Atlas DIAMOND databases use sseqids of the form:
+
+```
+<protein_hash>|<source_id>|<source>
+```
+
+where `protein_hash` is a 32-character hex string uniquely identifying the sequence (e.g. `0000052aa00ab212061f7c6987fd87ae`), `source_id` is the accession in the originating database (e.g. `UPI002691CCB2`, `MGYP000957791823`), and `source` is one of `uniparc`, `mgy`, `spire`, `img_m`, `img_vr`. Only the protein_hash is used for structure retrieval.
+
+### Structure retrieval
+
+ESM Atlas PDB structures are retrieved from the [folds_1B Lance dataset](https://esm-protein-atlas.s3.us-west-2.amazonaws.com/v1/folds/folds_1B.lance/) hosted on S3. Structures are stored as compressed blobs within large fragment files; fetching a single structure requires knowing which fragment file it lives in and its byte offset within that file.
+
+The primary retrieval path (faster) resolves `protein_hash → (fragment_id, frag_row)` via the local **`folds_1B_index/merged/prefix_*.parquet`** index, then fetches only the relevant byte range from S3 directly — typically ~0.7 s per structure regardless of the fragment size. This avoids downloading multi-gigabyte fragment files.
+
+The 16 parquet files (~19 GB total) are partitioned by the first hex character of the protein_hash (`prefix_0.parquet` through `prefix_f.parquet`), collectively covering all ~1.1 billion sequences in the folds_1B dataset. They are not downloaded automatically; see [`build_fragment_index.py`](build_fragment_index) for how to generate them.
+
+If a hash is not found in the index (e.g. sequences from a DIAMOND database built from a source not in folds_1B), the script falls back to the **Biohub API** (`biohub.ai`), which accepts protein_hashes directly but involves an async job queue and is substantially slower.
+
+---
+
 ## Hit selection
 
 Hits from all databases are pooled and ranked by **bitscore** (which accounts for alignment length, unlike pident alone). The top `--targets` hits per query are selected. When a query has both AFDB and ESM Atlas hits, they compete directly on bitscore.
