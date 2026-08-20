@@ -57,10 +57,10 @@ conda install -c bioconda diamond
 ```
 AT_Data/
 ├── afdb_v6_reps.dmnd                    AFDB DIAMOND database          [required]
-├── esm_atlas.dmnd                       ESM Atlas DIAMOND database     [required]
+├── esm_atlas.dmnd                       ESM Atlas DIAMOND database     [required if searching ESM]
 ├── folds_1B_index/
 │   └── merged/
-│       └── prefix_*.parquet             ESM hash lookup index          [required]
+│       └── prefix_*.parquet             ESM hash lookup index          [optional, recommended]
 │                                        16 files, ~19 GB total
 └── esm_atlas_fragment_cache/            ESM offset cache
     ├── frag_paths.json                  Auto-generated on first run
@@ -75,7 +75,9 @@ diamond makedb --in afdb_v6_reps.fasta -d AT_Data/afdb_v6_reps
 diamond makedb --in esm_atlas_seqs.fasta -d AT_Data/esm_atlas
 ```
 
-**ESM hash lookup index** (`folds_1B_index/merged/prefix_*.parquet`) — 16 parquet files (~19 GB total) mapping `protein_hash` → `(fragment_id, frag_row)`. Required because ESM DIAMOND databases encode sseqids without embedded fragment coordinates. Built once from the ESM Atlas Lance dataset on S3 (see `build_fragment_index.py`); transfer to remote systems as needed.
+Only the databases you intend to search need to be present (see [AFDB-only or ESM-only search](#afdb-only-or-esm-only-search)).
+
+**ESM hash lookup index** (`folds_1B_index/merged/prefix_*.parquet`) — 16 parquet files (~19 GB total) mapping `protein_hash` → `(fragment_id, frag_row)`. When present, structures are fetched directly via S3 byte-range requests (~0.7 s each). When absent, all ESM hits fall back to the Biohub API, which is substantially slower. Built once from the ESM Atlas Lance dataset on S3 using `build_fragment_index.py` (see [build_fragment_index](build_fragment_index)); transfer to remote systems as needed.
 
 ### Auto-built on first run
 
@@ -121,6 +123,30 @@ simple_fetch.py -d AT_Data/ \
     --esm_hits hits_2.tsv \
     --fmt qseqid sseqid pident qcovhsp bitscore \
     --pident 30 --qcov 50 --targets 1 --outdir pdb_hits/
+```
+
+---
+
+## AFDB-only or ESM-only search
+
+**Search mode** — the script auto-discovers all `.dmnd` files in `AT_Data/`. To restrict the search, simply place only the relevant database(s) in that directory:
+
+```bash
+# AFDB only — only afdb_v6_reps.dmnd present in AT_Data/
+simple_fetch.py -q query.fasta -d AT_Data/ -o hits --outdir pdb_hits/
+
+# ESM Atlas only — only esm_atlas.dmnd present in AT_Data/
+simple_fetch.py -q query.fasta -d AT_Data/ -o hits --outdir pdb_hits/
+```
+
+**Fetch-only mode** — specify only the hits file you want to use:
+
+```bash
+# AFDB only
+simple_fetch.py -d AT_Data/ --afdb_hits hits_afdb.tsv --outdir pdb_hits/
+
+# ESM Atlas only
+simple_fetch.py -d AT_Data/ --esm_hits hits_esm.tsv --outdir pdb_hits/
 ```
 
 ---
