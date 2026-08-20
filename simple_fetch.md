@@ -2,7 +2,7 @@
 
 `simple_fetch.py` is a standalone script for fetching PDB structure files from the **[AlphaFold Database (AFDB)](https://alphafold.ebi.ac.uk/)** and/or **[ESM Atlas](https://biohub.ai/esm/protein/atlas)** (Biohub, 2026 — not to be confused with the earlier ESM Atlas from Meta AI), given a set of query protein sequences. It either runs DIAMOND BLASTP itself, or accepts pre-computed hits files.
 
-It is designed for users who want structure files for a set of query sequences without running the full AlphaTracer pipeline.
+It is designed for users who want structure files for a set of query sequences without running the full AlphaTracer pipeline. The script forms the retrieval core of the larger [AlphaTracer](https://github.com/ZacharyArdern/AlphaTracer) pipeline, which extends it with homology-based structural modelling, de novo inference of structures for sequences without database hits, and structure-based homology search.
 
 ```bash
 simple_fetch.py -q input.fa -d ./AT_Data/
